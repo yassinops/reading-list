@@ -28,18 +28,23 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
-  docker:
+    docker:
     needs: test
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/yassinops/reading-list
     steps:
       - name: Get the code
         uses: actions/checkout@v5
 
       - name: Build the image
-        run: docker build -t reading-list:ci .
+        run: docker build --build-arg APP_VERSION=${{ github.sha }} -t $IMAGE:${{ github.sha }} .
 
       - name: Start the container
-        run: docker run -d --name reading-list-ci -p 8080:8000 reading-list:ci
+        run: docker run -d --name reading-list-ci -p 8080:8000 $IMAGE:${{ github.sha }}
 
       - name: Wait for /health (max 30 s)
         run: |
@@ -54,6 +59,27 @@ jobs:
           echo "Container did not become healthy within 30 s"
           exit 1
 
+      - name: Check /version
+        run: |
+          VERSION=$(curl -fsS http://localhost:8080/version)
+          echo "Got:      $VERSION"
+          echo "Expected: ${{ github.sha }}"
+          echo "$VERSION" | grep -q "${{ github.sha }}"
+
       - name: Show container logs
         if: always()
         run: docker logs reading-list-ci
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Publish the image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker push $IMAGE:${{ github.sha }}
+          DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' $IMAGE:${{ github.sha }})
+          echo "Image published: $DIGEST"
+          echo "### Image publiée" >> $GITHUB_STEP_SUMMARY
+          echo "- Commit : \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Digest : \`$DIGEST\`" >> $GITHUB_STEP_SUMMARY
