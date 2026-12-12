@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Get the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -27,3 +27,33 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -q
+
+  docker:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker build -t reading-list:ci .
+
+      - name: Start the container
+        run: docker run -d --name reading-list-ci -p 8080:8000 reading-list:ci
+
+      - name: Wait for /health (max 30 s)
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/health; then
+              echo ""
+              echo "Healthy after $i s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Container did not become healthy within 30 s"
+          exit 1
+
+      - name: Show container logs
+        if: always()
+        run: docker logs reading-list-ci
