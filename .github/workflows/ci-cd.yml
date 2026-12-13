@@ -36,6 +36,8 @@ jobs:
       packages: write
     env:
       IMAGE: ghcr.io/yassinops/reading-list
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
     steps:
       - name: Get the code
         uses: actions/checkout@v5
@@ -75,11 +77,57 @@ jobs:
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Publish the image
+        id: publish
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           docker push $IMAGE:${{ github.sha }}
           DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' $IMAGE:${{ github.sha }})
           echo "Image published: $DIGEST"
+          echo "image=$DIGEST" >> $GITHUB_OUTPUT
           echo "### Image publiée" >> $GITHUB_STEP_SUMMARY
           echo "- Commit : \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Digest : \`$DIGEST\`" >> $GITHUB_STEP_SUMMARY
+
+  deploy:
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    concurrency: preprod
+    environment:
+      name: preprod
+      url: ${{ steps.check.outputs.url }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Configure SSH (key + verified fingerprint)
+        env:
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.VM_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+
+      - name: Deploy on the VM
+        env:
+          IMAGE: ${{ needs.docker.outputs.image }}
+        run: |
+          ssh -o StrictHostKeyChecking=yes ${{ vars.VM_USER }}@${{ vars.VM_HOST }} \
+            "bash -s -- '$IMAGE' '${{ github.sha }}' '${{ vars.APP_PORT }}'" < deploy.sh
+
+      - name: Check from outside
+        id: check
+        run: |
+          URL="http://${{ vars.VM_HOST }}:${{ vars.APP_PORT }}"
+          curl -fsS "$URL/health"
+          echo ""
+          VERSION=$(curl -fsS "$URL/version")
+          echo "Public /version: $VERSION"
+          echo "$VERSION" | grep -q "${{ github.sha }}"
+          echo "url=$URL" >> $GITHUB_OUTPUT
+          echo "### Déployé en préproduction" >> $GITHUB_STEP_SUMMARY
+          echo "- URL : $URL" >> $GITHUB_STEP_SUMMARY
+          echo "- Version : \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Image : \`${{ needs.docker.outputs.image }}\`" >> $GITHUB_STEP_SUMMARY
