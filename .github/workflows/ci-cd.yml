@@ -28,6 +28,9 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+      - name: Check deploy.sh syntax
+        run: bash -n deploy.sh
+
   docker:
     needs: test
     runs-on: ubuntu-24.04

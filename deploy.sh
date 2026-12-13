@@ -36,7 +36,8 @@ check() {
 # Replaces the running container with a new one started from image $1.
 start() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
-  docker run -d --name "$NAME" --restart unless-stopped -e DEPLOY_ENV=preprod -p "$PORT:8000" "$1" >/dev/null}
+  docker run -d --name "$NAME" --restart unless-stopped -e DEPLOY_ENV=preprod -p "$PORT:8000" "$1" >/dev/null
+}
 
 echo "==> Image to deploy:   $IMAGE"
 echo "==> Expected version:  $EXPECTED_VERSION"
