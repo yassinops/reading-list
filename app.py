@@ -80,8 +80,5 @@ def update_status(book_id):
 
 
 if __name__ == "__main__":
-    # TP step 13: simulated startup failure, only on the preprod VM
-    if os.environ.get("DEPLOY_ENV") == "preprod":
-        raise SystemExit("Simulated startup failure in preprod (TP step 13)")
     port = int(os.environ.get("PORT", "8000"))
     app.run(host="0.0.0.0", port=port)
