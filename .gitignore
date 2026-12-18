@@ -4,8 +4,3 @@ __pycache__/
 .pytest_cache/
 .env
 .vscode/
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-crash.log
