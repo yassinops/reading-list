@@ -31,6 +31,27 @@ jobs:
       - name: Check deploy.sh syntax
         run: bash -n deploy.sh
 
+  terraform:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v4.0.0
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+
+      - name: Init (no Azure access, no state)
+        run: terraform init -backend=false -input=false
+
+      - name: Validate the Terraform code
+        run: terraform validate
+
   docker:
     needs: test
     runs-on: ubuntu-24.04
